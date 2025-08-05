@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>视频处理演示</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background: #f5f6fa; }
+        .video-container { position: relative; width: 480px; margin: 40px auto; }
+        video, #loading { width: 100%; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,0.1); }
+        #loading { display: flex; align-items: center; justify-content: center; height: 270px; background: #fff; font-size: 1.5rem; color: #888; }
+        .btn-group { margin-top: 20px; display: flex; justify-content: center; gap: 20px; }
+        .btn { width: 56px; height: 56px; border-radius: 50%; font-size: 1.8rem; display: flex; align-items: center; justify-content: center; }
+    </style>
+</head>
+<body>
+<div class="video-container">
+    <video id="video" autoplay playsinline style="display:none;"></video>
+    <div id="loading" style="display:none;">加载中...</div>
+    <video id="localVideo" loop controls style="display:none;"></video>
+    <div class="btn-group">
+        <button id="captureBtn" class="btn btn-primary" title="拍照">
+            <span class="bi bi-camera"></span>
+            <span style="margin-left:8px;font-size:1rem;">拍照</span>
+        </button>
+        <button id="cancelBtn" class="btn btn-secondary" title="取消">
+            <span class="bi bi-x-circle"></span>
+            <span style="margin-left:8px;font-size:1rem;">取消</span>
+        </button>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.js"></script>
+<script>
+const video = document.getElementById('video');
+const localVideo = document.getElementById('localVideo');
+const loading = document.getElementById('loading');
+const captureBtn = document.getElementById('captureBtn');
+const cancelBtn = document.getElementById('cancelBtn');
+
+let state = 'camera'; // camera | loading | local
+let abortController = null;
+let localVideoUrl = '';
+
+function showState(newState) {
+    state = newState;
+    if (state === 'camera') {
+        video.style.display = '';
+        loading.style.display = 'none';
+        localVideo.style.display = 'none';
+    } else if (state === 'loading') {
+        video.style.display = 'none';
+        loading.style.display = '';
+        localVideo.style.display = 'none';
+    } else if (state === 'local') {
+        video.style.display = 'none';
+        loading.style.display = 'none';
+        localVideo.style.display = '';
+    }
+}
+
+// 打开摄像头
+async function startCamera() {
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        video.srcObject = stream;
+        showState('camera');
+    } catch (e) {
+        alert('无法访问摄像头: ' + e.message);
+    }
+}
+
+// 拍照并上传
+captureBtn.onclick = async function() {
+    if (state !== 'camera') return;
+    showState('loading');
+    // 截取当前帧
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/png');
+    // 上传到后端，支持取消
+    abortController = new AbortController();
+    try {
+        const res = await fetch('http://localhost:7878/process', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image: dataUrl }),
+            signal: abortController.signal
+        });
+        const result = await res.json();
+        if (result.success) {
+            localVideoUrl = result.video_url;
+            localVideo.src = localVideoUrl;
+            showState('local');
+            localVideo.play();
+        } else {
+            alert('处理失败: ' + result.error);
+            showState('camera');
+        }
+    } catch (e) {
+        if (e.name === 'AbortError') {
+            // 用户取消
+            showState('camera');
+            startCamera();
+        } else {
+            alert('网络错误: ' + e.message);
+            showState('camera');
+        }
+    } finally {
+        abortController = null;
+    }
+};
+
+// 取消播放本地视频，恢复摄像头
+cancelBtn.onclick = function() {
+    if (state === 'local') {
+        localVideo.pause();
+        localVideo.src = '';
+        showState('camera');
+        startCamera();
+    } else if (state === 'loading' && abortController) {
+        abortController.abort();
+        abortController = null;
+    }
+};
+
+// 初始化
+startCamera();
+</script>
+</body>
+</html>
