@@ -5,28 +5,187 @@
     <title>视频处理演示</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
-    <style>
-        body { background: #f5f6fa; }
-        .video-container { position: relative; width: 480px; margin: 40px auto; }
-        video, #loading { width: 100%; border-radius: 16px; box-shadow: 0 4px 24px rgba(0,0,0,0.1); }
-        #loading { display: flex; align-items: center; justify-content: center; height: 270px; background: #fff; font-size: 1.5rem; color: #888; }
-        .btn-group { margin-top: 20px; display: flex; justify-content: center; gap: 20px; }
-        .btn { width: 56px; height: 56px; border-radius: 50%; font-size: 1.8rem; display: flex; align-items: center; justify-content: center; }
-    </style>
+<style>
+    html, body {
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        background: linear-gradient(120deg, #e0e7ff 0%, #f5f6fa 100%);
+        font-family: 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Arial', sans-serif;
+    }
+    body {
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+    }
+    .video-container {
+        width: 96vw;
+        max-width: 1100px;
+        margin: 36px auto 0 auto;
+        background: rgba(255,255,255,0.98);
+        border-radius: 22px;
+        box-shadow: 0 8px 40px rgba(80,100,180,0.10), 0 1.5px 8px rgba(80,100,180,0.08);
+        padding: 36px 36px 28px 36px;
+        display: flex;
+        flex-direction: column;
+        gap: 28px;
+        position: relative;
+    }
+    .header-title {
+        font-size: 2.1rem;
+        font-weight: 700;
+        color: #3b3b6d;
+        margin-bottom: 8px;
+        letter-spacing: 1px;
+        text-align: center;
+    }
+    .desc {
+        color: #6b7280;
+        font-size: 1.08rem;
+        text-align: center;
+        margin-bottom: 18px;
+    }
+    .main-flex {
+        display: flex;
+        gap: 38px;
+        align-items: flex-start;
+        width: 100%;
+        min-height: 420px;
+    }
+    .left-panel {
+        flex: 1 1 320px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-width: 260px;
+        background: linear-gradient(120deg, #f1f5ff 60%, #f8fafc 100%);
+        border-radius: 16px;
+        box-shadow: 0 2px 12px rgba(80,100,180,0.06);
+        padding: 18px 10px 18px 10px;
+    }
+    .right-panel {
+        flex: 2 1 600px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        min-width: 380px;
+        background: linear-gradient(120deg, #e0e7ff 60%, #f8fafc 100%);
+        border-radius: 16px;
+        box-shadow: 0 2px 12px rgba(80,100,180,0.06);
+        padding: 18px 10px 18px 10px;
+    }
+    video, #loading, #photoCanvas {
+        width: 100%;
+        max-width: 100%;
+        border-radius: 14px;
+        box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+        background: #fff;
+        margin-bottom: 0.5rem;
+    }
+    #loading {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 340px;
+        font-size: 1.5rem;
+        color: #888;
+    }
+    .mb-3 {
+        margin-bottom: 1.2rem!important;
+    }
+    .prompt-input {
+        font-size:1.13rem;
+        padding: 13px 18px;
+        border-radius: 12px;
+        border: 1.5px solid #bfcfff;
+        box-shadow: 0 1.5px 8px rgba(80,100,180,0.04);
+        background: #f8fafc;
+        transition: border 0.2s;
+    }
+    .prompt-input:focus {
+        border: 1.5px solid #6b7cff;
+        outline: none;
+        background: #fff;
+    }
+    .btn-group {
+        margin-top: 18px;
+        display: flex;
+        justify-content: center;
+        gap: 32px;
+    }
+    .btn {
+        width: 62px;
+        height: 62px;
+        border-radius: 50%;
+        font-size: 2.1rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 8px rgba(80,100,180,0.10);
+        border: none;
+        transition: background 0.18s, box-shadow 0.18s;
+    }
+    .btn-primary {
+        background: linear-gradient(120deg, #6b7cff 60%, #4f8cff 100%);
+        color: #fff;
+    }
+    .btn-primary:hover {
+        background: linear-gradient(120deg, #4f8cff 60%, #6b7cff 100%);
+        box-shadow: 0 4px 16px rgba(80,100,180,0.18);
+    }
+    .btn-secondary {
+        background: #e5e7eb;
+        color: #6b7280;
+    }
+    .btn-secondary:hover {
+        background: #d1d5db;
+        color: #374151;
+    }
+    .btn span {
+        margin-left: 8px;
+        font-size: 1.08rem;
+    }
+    @media (max-width: 900px) {
+        .main-flex { flex-direction: column; gap: 18px; }
+        .right-panel, .left-panel { min-width: 0; }
+        .video-container { padding: 16px 4vw 12px 4vw; }
+    }
+</style>
 </head>
 <body>
 <div class="video-container">
-    <video id="video" autoplay playsinline style="display:none;"></video>
-    <div id="loading" style="display:none;">加载中...</div>
-    <video id="localVideo" loop controls style="display:none;"></video>
+    <div class="header-title">DEMO</div>
+    <div class="mb-3" style="width:100%;">
+        <input id="promptInput" type="text" class="prompt-input" placeholder="作品介绍（选填）" />
+    </div>
+    <div class="main-flex">
+        <div class="left-panel">
+            <video id="video" autoplay playsinline style="display:none;"></video>
+            <canvas id="photoCanvas" style="display:none;"></canvas>
+        </div>
+        <div class="right-panel">
+            <div id="loading" style="display:none;">
+                <div class="spinner-border text-primary" role="status" style="width:3.5rem;height:3.5rem;"></div>
+            </div>
+            <video id="localVideo" loop controls style="display:none;"></video>
+        </div>
+    </div>
     <div class="btn-group">
         <button id="captureBtn" class="btn btn-primary" title="拍照">
-            <span class="bi bi-camera"></span>
-            <span style="margin-left:8px;font-size:1rem;">拍照</span>
+            <i class="bi bi-camera"></i>
+            <span>拍照</span>
         </button>
         <button id="cancelBtn" class="btn btn-secondary" title="取消">
-            <span class="bi bi-x-circle"></span>
-            <span style="margin-left:8px;font-size:1rem;">取消</span>
+            <i class="bi bi-x-circle"></i>
+            <span>取消</span>
+        </button>
+        <button id="pushBtn" class="btn btn-success" title="推送到展示页" style="background:linear-gradient(120deg,#22c55e 60%,#16a34a 100%);color:#fff;">
+            <i class="bi bi-send"></i>
+            <span>推送</span>
         </button>
     </div>
 </div>
@@ -38,6 +197,41 @@ const localVideo = document.getElementById('localVideo');
 const loading = document.getElementById('loading');
 const captureBtn = document.getElementById('captureBtn');
 const cancelBtn = document.getElementById('cancelBtn');
+const promptInput = document.getElementById('promptInput');
+const photoCanvas = document.getElementById('photoCanvas');
+const pushBtn = document.getElementById('pushBtn');
+// 推送到展示页
+pushBtn.onclick = async function() {
+    if (!localVideoUrl) {
+        alert('请先生成视频');
+        return;
+    }
+    pushBtn.disabled = true;
+    pushBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> 推送中';
+    try {
+        const res = await fetch('/push_video', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ video_url: localVideoUrl })
+        });
+        const result = await res.json();
+        if (result.success) {
+            pushBtn.innerHTML = '<i class="bi bi-check-circle"></i> 已推送';
+            setTimeout(()=>{
+                pushBtn.innerHTML = '<i class="bi bi-send"></i> 推送';
+                pushBtn.disabled = false;
+            }, 1500);
+        } else {
+            alert('推送失败: ' + (result.error || '未知错误'));
+            pushBtn.innerHTML = '<i class="bi bi-send"></i> 推送';
+            pushBtn.disabled = false;
+        }
+    } catch (e) {
+        alert('推送失败: ' + e.message);
+        pushBtn.innerHTML = '<i class="bi bi-send"></i> 推送';
+        pushBtn.disabled = false;
+    }
+};
 
 let state = 'camera'; // camera | loading | local
 let abortController = null;
@@ -47,14 +241,17 @@ function showState(newState) {
     state = newState;
     if (state === 'camera') {
         video.style.display = '';
+        photoCanvas.style.display = 'none';
         loading.style.display = 'none';
         localVideo.style.display = 'none';
     } else if (state === 'loading') {
         video.style.display = 'none';
-        loading.style.display = '';
+        photoCanvas.style.display = '';
+        loading.style.display = 'flex';
         localVideo.style.display = 'none';
     } else if (state === 'local') {
         video.style.display = 'none';
+        photoCanvas.style.display = '';
         loading.style.display = 'none';
         localVideo.style.display = '';
     }
@@ -74,21 +271,35 @@ async function startCamera() {
 // 拍照并上传
 captureBtn.onclick = async function() {
     if (state !== 'camera') return;
-    showState('loading');
     // 截取当前帧
-    const canvas = document.createElement('canvas');
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/png');
+    photoCanvas.width = video.videoWidth;
+    photoCanvas.height = video.videoHeight;
+    const ctx = photoCanvas.getContext('2d');
+    ctx.drawImage(video, 0, 0, photoCanvas.width, photoCanvas.height);
+    photoCanvas.style.display = '';
+    showState('loading');
+    // 获取提示词
+    const prompt = promptInput.value || '';
     // 上传到后端，支持取消
+    // 将canvas转为blob
+    const dataUrl = photoCanvas.toDataURL('image/png');
+    // 将base64转为Blob
+    function dataURLtoBlob(dataurl) {
+        var arr = dataurl.split(','), mime = arr[0].match(/:(.*?);/)[1], bstr = atob(arr[1]), n = bstr.length, u8arr = new Uint8Array(n);
+        while(n--){
+            u8arr[n] = bstr.charCodeAt(n);
+        }
+        return new Blob([u8arr], {type:mime});
+    }
+    const imageBlob = dataURLtoBlob(dataUrl);
+    const formData = new FormData();
+    formData.append('image', imageBlob, 'photo.png');
+    formData.append('prompt', prompt);
     abortController = new AbortController();
     try {
         const res = await fetch('/process', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ image: dataUrl }),
+            body: formData,
             signal: abortController.signal
         });
         const result = await res.json();
@@ -125,6 +336,8 @@ cancelBtn.onclick = function() {
     } else if (state === 'loading' && abortController) {
         abortController.abort();
         abortController = null;
+        showState('camera');
+        startCamera();
     }
 };
 

@@ -574,6 +574,18 @@ class VideoStreamer:
             media_type="video/mp4"
         )
 
+LATEST_VIDEO_PATH = 'latest_video.txt'
+
+def save_latest_video_url(video_url: str):
+    with open(LATEST_VIDEO_PATH, 'w', encoding='utf-8') as f:
+        f.write(video_url)
+
+def get_latest_video_url():
+    if os.path.exists(LATEST_VIDEO_PATH):
+        with open(LATEST_VIDEO_PATH, 'r', encoding='utf-8') as f:
+            return f.read().strip()
+    return None
+
 @app.get("/video/{filename}")
 def get_video(filename: str, request: Request):
     """获取视频文件 - 支持Range请求"""
@@ -604,6 +616,11 @@ def index():
     """首页"""
     return FileResponse("index.html")
 
+@app.get("/show")
+def show_page():
+    """展示页"""
+    return FileResponse("show.html")
+
 @app.get("/test")
 def test_page():
     return FileResponse("image-to-video.html")
@@ -617,6 +634,24 @@ async def connection_error_handler(request: Request, exc: ConnectionError):
         status_code=499,  # Client Closed Request
         content={"detail": "Client disconnected"}
     )
+
+# 推送接口
+@app.post('/push_video')
+async def push_video(data: dict):
+    video_url = data.get('video_url')
+    if not video_url:
+        return JSONResponse({'success': False, 'error': '缺少视频地址'}, status_code=400)
+    save_latest_video_url(video_url)
+    return JSONResponse({'success': True})
+
+# 展示页轮询接口
+@app.get('/latest_video')
+async def latest_video():
+    video_url = get_latest_video_url()
+    if video_url:
+        return JSONResponse({'success': True, 'video_url': video_url})
+    else:
+        return JSONResponse({'success': False, 'video_url': None})
 
 if __name__ == "__main__":
     import uvicorn

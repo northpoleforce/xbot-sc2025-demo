@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>AI 视频展示</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        html, body {
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            background: linear-gradient(120deg, #e0e7ff 0%, #f5f6fa 100%);
+            font-family: 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Arial', sans-serif;
+        }
+        body {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .show-container {
+            width: 96vw;
+            max-width: 900px;
+            margin: 40px auto 0 auto;
+            background: rgba(255,255,255,0.98);
+            border-radius: 22px;
+            box-shadow: 0 8px 40px rgba(80,100,180,0.10), 0 1.5px 8px rgba(80,100,180,0.08);
+            padding: 36px 36px 28px 36px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+        }
+        .show-title {
+            font-size: 2.1rem;
+            font-weight: 700;
+            color: #3b3b6d;
+            margin-bottom: 8px;
+            letter-spacing: 1px;
+            text-align: center;
+        }
+        .show-desc {
+            color: #6b7280;
+            font-size: 1.08rem;
+            text-align: center;
+            margin-bottom: 18px;
+        }
+        .video-area {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .show-video {
+            width: 100%;
+            max-width: 720px;
+            min-height: 320px;
+            background: #f1f5ff;
+            border-radius: 16px;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+        }
+        .no-video {
+            width: 100%;
+            min-height: 320px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #b0b4c0;
+            font-size: 1.3rem;
+            background: #f1f5ff;
+            border-radius: 16px;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+        }
+        @media (max-width: 900px) {
+            .show-container { padding: 16px 4vw 12px 4vw; }
+            .show-video, .no-video { min-height: 180px; }
+        }
+    </style>
+</head>
+<body>
+<div class="show-container">
+    <div class="show-title">DEMO</div>
+    <div class="video-area">
+        <video id="showVideo" class="show-video" controls loop style="display:none;"></video>
+        <div id="noVideo" class="no-video">暂无</div>
+    </div>
+</div>
+<script>
+// 轮询获取最新视频URL
+const showVideo = document.getElementById('showVideo');
+const noVideo = document.getElementById('noVideo');
+let lastVideoUrl = '';
+
+async function fetchLatestVideo() {
+    try {
+        const res = await fetch('/latest_video');
+        const data = await res.json();
+        if (data.success && data.video_url) {
+            if (data.video_url !== lastVideoUrl) {
+                showVideo.src = data.video_url + '?t=' + Date.now();
+                showVideo.style.display = '';
+                noVideo.style.display = 'none';
+                showVideo.load();
+                showVideo.oncanplay = function() {
+                    showVideo.play();
+                };
+                lastVideoUrl = data.video_url;
+            } else if (showVideo.paused) {
+                showVideo.play();
+            }
+        } else {
+            showVideo.style.display = 'none';
+            noVideo.style.display = '';
+        }
+    } catch (e) {
+        showVideo.style.display = 'none';
+        noVideo.style.display = '';
+    }
+}
+
+// 首次加载
+fetchLatestVideo();
+// 每1秒轮询一次
+setInterval(fetchLatestVideo, 1000);
+</script>
+</body>
+</html>
