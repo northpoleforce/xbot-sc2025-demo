@@ -1,16 +1,20 @@
-from fastapi import FastAPI, Request, HTTPException
+from fastapi import FastAPI, Request, HTTPException, File, UploadFile, Form
 from fastapi.responses import JSONResponse, FileResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 import os
 import time
 import logging
 from datetime import datetime
-from typing import Optional, Dict, Any
+from typing import Optional, Dict, Any, Tuple
 from abc import ABC, abstractmethod
 import requests
 from http import HTTPStatus
 import socket
 import asyncio
+import base64
+import imghdr
+from PIL import Image
+import io
 
 # 导入SDK
 try:
@@ -55,16 +59,120 @@ app.add_middleware(
 # 配置
 VIDEO_DIR = "videos"
 SUPPORTED_PROVIDERS = ["ark", "dashscope"]
-DEFAULT_PROVIDER = "dashscope"
+DEFAULT_PROVIDER = "ark"
 
 # 确保视频目录存在
 os.makedirs(VIDEO_DIR, exist_ok=True)
+
+def resize_image_to_square(image: Image.Image, target_size: int = 1024) -> Image.Image:
+    """将图片调整为正方形，保持内容不变形"""
+    try:
+        # 获取原始尺寸
+        original_width, original_height = image.size
+        logger.info(f"原始图片尺寸: {original_width}x{original_height}")
+        
+        # 如果已经是正方形，只需要调整大小
+        if original_width == original_height:
+            resized_image = image.resize((target_size, target_size), Image.LANCZOS)
+            logger.info(f"图片已是正方形，直接调整为: {target_size}x{target_size}")
+            return resized_image
+        
+        # 确定较大的边作为正方形的边长
+        max_dimension = max(original_width, original_height)
+        
+        # 创建正方形画布，使用白色背景
+        square_image = Image.new('RGB', (max_dimension, max_dimension), 'white')
+        
+        # 计算居中位置
+        x_offset = (max_dimension - original_width) // 2
+        y_offset = (max_dimension - original_height) // 2
+        
+        # 将原图粘贴到正方形画布的中心
+        square_image.paste(image, (x_offset, y_offset))
+        
+        # 调整到目标尺寸
+        final_image = square_image.resize((target_size, target_size), Image.LANCZOS)
+        
+        logger.info(f"图片调整完成: {original_width}x{original_height} -> {target_size}x{target_size} (正方形)")
+        return final_image
+        
+    except Exception as e:
+        logger.error(f"图片尺寸调整失败: {str(e)}")
+        # 如果调整失败，返回原图
+        return image
+
+def detect_image_type_and_encode(image_data: bytes) -> Tuple[str, str]:
+    """检测图片类型并转换为base64编码"""
+    try:
+        # 使用PIL检测图片格式
+        image = Image.open(io.BytesIO(image_data))
+        image_format = image.format.lower() if image.format else None
+        
+        # 如果PIL无法检测，使用imghdr
+        if not image_format:
+            image_format = imghdr.what(None, h=image_data)
+        
+        if not image_format:
+            raise ValueError("无法识别的图片格式")
+        
+        # 将图片格式映射到MIME类型
+        format_mime_map = {
+            'jpeg': 'image/jpeg',
+            'jpg': 'image/jpeg', 
+            'png': 'image/png',
+            'gif': 'image/gif',
+            'webp': 'image/webp',
+            'bmp': 'image/bmp'
+        }
+        
+        mime_type = format_mime_map.get(image_format, 'image/jpeg')
+        
+        # 调整图片为正方形
+        square_image = resize_image_to_square(image)
+        
+        # 将处理后的图片转换为字节流
+        output_buffer = io.BytesIO()
+        # 保存为JPEG格式以确保兼容性
+        square_image.save(output_buffer, format='JPEG', quality=95)
+        processed_image_data = output_buffer.getvalue()
+        
+        # 转换为base64
+        base64_image = base64.b64encode(processed_image_data).decode('utf-8')
+        
+        logger.info(f"图片格式检测: {image_format}, MIME类型: {mime_type}, 已调整为正方形")
+        return 'image/jpeg', base64_image  # 统一返回JPEG格式
+        
+    except Exception as e:
+        logger.error(f"图片处理失败: {str(e)}")
+        raise ValueError(f"图片处理失败: {str(e)}")
+
+def merge_prompts(user_prompt: str) -> str:
+    """合并用户提示词和基础提示词"""
+    # 基础提示词设为空字符串，如果用户没有输入提示词，将使用默认的简单提示词
+    base_prompt = ""
+    
+    if user_prompt.strip():
+        merged_prompt = f"{base_prompt}{user_prompt.strip()}"
+    else:
+        # 如果用户没有输入提示词，使用默认的简单提示词
+        merged_prompt = "Generate a natural video animation from this image"
+    
+    # 添加技术参数
+    merged_prompt += (
+        " --resolution 480p "
+        "--duration 5 "
+        "--camerafixed false "
+        "--watermark false"
+    )
+    
+    logger.info(f"合并后的提示词: {merged_prompt}")
+    return merged_prompt
 
 class VideoProvider(ABC):
     """视频生成提供商的抽象基类"""
     
     @abstractmethod
-    def generate_video(self, base64_image: str, **kwargs) -> Optional[str]:
+    def generate_video(self, base64_image: str, prompt: str, **kwargs) -> Optional[str]:
         """生成视频并返回保存路径"""
         pass
 
@@ -78,7 +186,7 @@ class ArkProvider(VideoProvider):
         if Ark is None:
             raise ImportError("volcenginesdkarkruntime未安装")
     
-    def generate_video(self, base64_image: str, **kwargs) -> Optional[str]:
+    def generate_video(self, base64_image: str, prompt: str, mime_type: str = "image/jpeg", **kwargs) -> Optional[str]:
         """使用Ark生成视频"""
         try:
             client = Ark(
@@ -92,12 +200,12 @@ class ArkProvider(VideoProvider):
                 content=[
                     {
                         "type": "text",
-                        "text": self._get_prompt()
+                        "text": prompt
                     },
                     {
                         "type": "image_url",
                         "image_url": {
-                            "url": f"data:image/png;base64,{base64_image}"
+                            "url": f"data:{mime_type};base64,{base64_image}"
                         },
                     }
                 ]
@@ -111,17 +219,6 @@ class ArkProvider(VideoProvider):
         except Exception as e:
             logger.error(f"Ark视频生成失败: {str(e)}")
             return None
-    
-    def _get_prompt(self) -> str:
-        """获取生成提示词"""
-        return (
-            "生成一段高质量的3D动画短片。请你大胆发挥想象，想象它在一个有趣的场景中做一件有趣的事情。"
-            "整个视频风格要像皮克斯动画一样，色彩鲜艳，充满童趣。主角形象要可爱，动作流畅自然，保持其原有特征，避免出现任何扭曲或怪异的形态。 "
-            "--resolution 480p "
-            "--duration 5 "
-            "--camerafixed false "
-            "--watermark false"
-        )
     
     def _wait_for_completion(self, client, task_id: str) -> Optional[str]:
         """等待任务完成并下载视频"""
@@ -197,17 +294,17 @@ class DashScopeProvider(VideoProvider):
         if not self.api_key:
             raise ValueError("DASHSCOPE_API_KEY环境变量未设置")
     
-    def generate_video(self, base64_image: str, **kwargs) -> Optional[str]:
+    def generate_video(self, base64_image: str, prompt: str, mime_type: str = "image/jpeg", **kwargs) -> Optional[str]:
         """使用DashScope生成视频"""
         try:
             client = DashScopeClient(self.api_key)
             
             print('main: Creating video with DashScope API...')
 
-            # 创建视频生成任务
+            # 创建视频生成任务，使用传入的提示词
             rsp = client.create_video_task(
-                prompt=self._get_prompt(),
-                img_url=f"data:image/png;base64,{base64_image}",
+                prompt=prompt,
+                img_url=f"data:{mime_type};base64,{base64_image}",
                 resolution="480P"
             )
 
@@ -235,13 +332,6 @@ class DashScopeProvider(VideoProvider):
         except Exception as e:
             logger.error(f"DashScope视频生成失败: {str(e)}")
             return None
-    
-    def _get_prompt(self) -> str:
-        """获取生成提示词"""
-        return (
-            "生成一段高质量的3D动画短片。请你大胆发挥想象，想象它在一个有趣的场景中做一件有趣的事情。"
-            "整个视频风格要像皮克斯动画一样，色彩鲜艳，充满童趣。主角形象要可爱，动作流畅自然，保持其原有特征，避免出现任何扭曲或怪异的形态。"
-        )
 
 class VideoDownloader:
     """视频下载工具类"""
@@ -302,39 +392,63 @@ def parse_base64_image(image_data: str) -> str:
         logger.error(f"解析base64图片数据失败: {str(e)}")
         raise ValueError("无效的图片数据格式")
 
+class VideoGeneratorService:
+    """视频生成服务类"""
+    
+    def __init__(self, default_provider: str = DEFAULT_PROVIDER):
+        self.default_provider = default_provider
+    
+    async def process_image_to_video(self, image: UploadFile, prompt: str = "") -> Optional[str]:
+        """处理图片生成视频"""
+        try:
+            # 读取图片数据
+            image_data = await image.read()
+            
+            # 检测图片类型并编码
+            mime_type, base64_image = detect_image_type_and_encode(image_data)
+            
+            # 合并提示词
+            merged_prompt = merge_prompts(prompt)
+            
+            # 创建视频生成提供商
+            provider = VideoGeneratorFactory.create_provider(self.default_provider)
+            
+            # 生成视频，传递MIME类型
+            save_path = provider.generate_video(base64_image, merged_prompt, mime_type=mime_type)
+            
+            return save_path
+            
+        except Exception as e:
+            logger.error(f"视频生成服务失败: {str(e)}")
+            raise
+
+# 创建服务实例
+video_service = VideoGeneratorService()
+
 @app.post("/process")
-async def process_image(request: Request):
+async def process_image(
+    image: UploadFile = File(..., description="上传的图片文件"),
+    prompt: str = Form("", description="用户提示词")
+):
     """处理图片生成视频的API端点"""
     # 记录开始时间
     start_time = time.time()
     
     try:
-        data = await request.json()
-        image_data = data.get("image")
-        provider_name = data.get("provider", DEFAULT_PROVIDER)
+        logger.info(f"开始处理图片生成视频请求 - 文件: {image.filename}, 提示词长度: {len(prompt)}")
         
-        logger.info(f"开始处理图片生成视频请求 - 提供商: {provider_name}")
+        # 验证图片文件
+        if not image.content_type or not image.content_type.startswith('image/'):
+            raise HTTPException(status_code=400, detail="请上传有效的图片文件")
         
-        # 验证输入
-        if not image_data:
-            raise HTTPException(status_code=400, detail="缺少图片数据")
+        # 验证文件大小 (限制为10MB)
+        max_size = 10 * 1024 * 1024  # 10MB
+        if image.size and image.size > max_size:
+            raise HTTPException(status_code=400, detail="图片文件过大，请上传小于10MB的图片")
         
-        if provider_name not in SUPPORTED_PROVIDERS:
-            raise HTTPException(
-                status_code=400, 
-                detail=f"不支持的提供商: {provider_name}，支持的提供商: {SUPPORTED_PROVIDERS}"
-            )
-        
-        # 解析图片数据
+        # 处理图片生成视频
         try:
-            base64_image = parse_base64_image(image_data)
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
-        
-        # 创建提供商并生成视频
-        try:
-            provider = VideoGeneratorFactory.create_provider(provider_name)
-            save_path = provider.generate_video(base64_image)
+            save_path = await video_service.process_image_to_video(image, prompt)
             
             # 计算总耗时
             end_time = time.time()
@@ -342,25 +456,25 @@ async def process_image(request: Request):
             
             if save_path and os.path.exists(save_path):
                 video_filename = os.path.basename(save_path)
-                logger.info(f"视频生成完成 - 提供商: {provider_name}, 文件: {video_filename}, 总耗时: {total_time:.2f}秒")
+                logger.info(f"视频生成完成 - 文件: {video_filename}, 总耗时: {total_time:.2f}秒")
                 return JSONResponse({
                     "success": True,
                     "video_url": f"/video/{video_filename}",
-                    "provider": provider_name,
-                    "processing_time": f"{total_time:.2f}s"
+                    "processing_time": f"{total_time:.2f}s",
+                    "prompt_used": merge_prompts(prompt)
                 })
             else:
-                logger.error(f"视频生成失败 - 提供商: {provider_name}, 总耗时: {total_time:.2f}秒")
+                logger.error(f"视频生成失败 - 总耗时: {total_time:.2f}秒")
                 return JSONResponse({
                     "success": False, 
-                    "error": f"{provider_name}视频生成失败",
+                    "error": "视频生成失败",
                     "processing_time": f"{total_time:.2f}s"
                 })
         except Exception as e:
             # 计算失败时的耗时
             end_time = time.time()
             total_time = end_time - start_time
-            logger.error(f"视频生成过程失败 - 提供商: {provider_name}, 错误: {str(e)}, 总耗时: {total_time:.2f}秒")
+            logger.error(f"视频生成过程失败 - 错误: {str(e)}, 总耗时: {total_time:.2f}秒")
             return JSONResponse({
                 "success": False, 
                 "error": f"视频生成失败: {str(e)}",
@@ -489,6 +603,10 @@ def get_providers():
 def index():
     """首页"""
     return FileResponse("index.html")
+
+@app.get("/test")
+def test_page():
+    return FileResponse("image-to-video.html")
 
 # 添加全局异常处理器
 @app.exception_handler(ConnectionError)

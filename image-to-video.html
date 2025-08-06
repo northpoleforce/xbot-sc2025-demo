@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>图生视频测试工具</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+
+        .header {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+
+        .content {
+            padding: 30px;
+            max-height: calc(100vh - 200px);
+            overflow-y: auto;
+        }
+
+        /* 单页面布局 - 所有内容竖直排列 */
+        .main-section {
+            margin-bottom: 30px;
+            padding: 25px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            background: #fafafa;
+            transition: all 0.3s ease;
+        }
+
+        .main-section:hover {
+            border-color: #667eea;
+            background: #f8f9ff;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 20px rgba(102, 126, 234, 0.1);
+        }
+
+        .section-title {
+            color: #333;
+            margin-bottom: 20px;
+            font-size: 1.4em;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        /* 图片上传区域 */
+        .upload-area {
+            text-align: center;
+            padding: 30px;
+            border: 3px dashed #ccc;
+            border-radius: 15px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            background: white;
+            position: relative;
+        }
+
+        .upload-area:hover {
+            border-color: #667eea;
+            background: #f0f4ff;
+            transform: scale(1.02);
+        }
+
+        .upload-area.dragover {
+            border-color: #667eea;
+            background: #e8f2ff;
+            border-style: solid;
+        }
+
+        .file-input {
+            position: absolute;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            cursor: pointer;
+        }
+
+        .upload-content {
+            pointer-events: none;
+        }
+
+        .upload-icon {
+            font-size: 3em;
+            margin-bottom: 15px;
+            color: #667eea;
+        }
+
+        .upload-text {
+            font-size: 1.1em;
+            margin-bottom: 10px;
+            color: #333;
+        }
+
+        .upload-hint {
+            color: #666;
+            font-size: 0.9em;
+        }
+
+        /* 图片预览 */
+        .image-preview {
+            margin-top: 20px;
+            text-align: center;
+        }
+
+        .preview-img {
+            max-width: 100%;
+            max-height: 300px;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+            margin-bottom: 10px;
+        }
+
+        .image-info {
+            font-size: 14px;
+            color: #666;
+            background: #f5f5f5;
+            padding: 10px;
+            border-radius: 8px;
+        }
+
+        /* 提示词区域 */
+        .prompt-area {
+            margin-top: 20px;
+        }
+        
+        .prompt-input {
+            width: 100%;
+            min-height: 120px;
+            padding: 20px;
+            border: 2px solid #e0e0e0;
+            border-radius: 12px;
+            font-size: 16px;
+            font-family: inherit;
+            resize: vertical;
+            transition: all 0.3s ease;
+            background: white;
+        }
+        
+        .prompt-input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.1);
+        }
+        
+        .prompt-label {
+            display: block;
+            margin-bottom: 12px;
+            font-weight: 600;
+            color: #333;
+            font-size: 1.1em;
+        }
+        
+        .prompt-tips {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #666;
+            line-height: 1.5;
+            background: #fff3cd;
+            padding: 10px;
+            border-radius: 8px;
+            border-left: 4px solid #ffc107;
+        }
+
+        /* 按钮样式 */
+        .btn {
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(102, 126, 234, 0.3);
+        }
+
+        .btn:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+
+        .btn-download {
+            background: linear-gradient(45deg, #28a745, #20c997);
+            margin-top: 10px;
+        }
+
+        .btn-download:hover {
+            box-shadow: 0 8px 25px rgba(40, 167, 69, 0.3);
+        }
+
+        /* 进度条 */
+        .progress-container {
+            margin: 20px 0;
+            background: #f0f0f0;
+            border-radius: 10px;
+            overflow: hidden;
+            height: 8px;
+        }
+
+        .progress-bar {
+            height: 100%;
+            background: linear-gradient(45deg, #667eea, #764ba2);
+            width: 0%;
+            transition: width 0.3s ease;
+        }
+
+        /* 状态显示 */
+        .status {
+            margin: 15px 0;
+            padding: 12px 20px;
+            border-radius: 8px;
+            font-weight: 500;
+        }
+
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+
+        /* 视频播放器 */
+        .video-player {
+            width: 100%;
+            max-width: 600px;
+            border-radius: 12px;
+            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.2);
+            margin: 20px auto;
+            display: block;
+        }
+
+        .video-section {
+            text-align: center;
+            margin-top: 20px;
+        }
+
+        /* 隐藏类 */
+        .hidden {
+            display: none !important;
+        }
+
+        /* 加载动画 */
+        .loading {
+            display: inline-block;
+            width: 18px;
+            height: 18px;
+            border: 2px solid #ffffff;
+            border-radius: 50%;
+            border-top-color: transparent;
+            animation: spin 1s ease-in-out infinite;
+            margin-right: 8px;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* 响应式设计 */
+        @media (max-width: 768px) {
+            body {
+                padding: 10px;
+            }
+            
+            .content {
+                padding: 20px;
+            }
+            
+            .main-section {
+                padding: 20px;
+                margin-bottom: 20px;
+            }
+            
+            .upload-area {
+                padding: 20px;
+            }
+            
+            .header h1 {
+                font-size: 2em;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🎬 图生视频测试工具</h1>
+            <p>上传图片，输入提示词，一键生成精彩视频</p>
+        </div>
+
+        <div class="content">
+            <!-- 图片上传区域 -->
+            <div class="main-section">
+                <h2 class="section-title">📷 图片上传</h2>
+                <div class="upload-area" id="uploadArea">
+                    <input type="file" class="file-input" id="fileInput" accept="image/*">
+                    <div class="upload-content">
+                        <div class="upload-icon">📁</div>
+                        <p class="upload-text">点击或拖拽上传图片</p>
+                        <p class="upload-hint">支持 JPG, PNG, GIF 格式</p>
+                    </div>
+                </div>
+                
+                <div id="imagePreview" class="image-preview hidden">
+                    <img id="previewImg" class="preview-img" alt="预览图片">
+                    <div id="imageInfo" class="image-info"></div>
+                </div>
+            </div>
+
+            <!-- 提示词输入区域 -->
+            <div class="main-section">
+                <h2 class="section-title">✨ 视频生成提示词</h2>
+                <div class="prompt-area">
+                    <label for="promptInput" class="prompt-label">描述您希望生成的视频内容（可选）：</label>
+                    <textarea 
+                        id="promptInput" 
+                        class="prompt-input" 
+                        placeholder="请描述您希望图片中的内容如何动起来，比如：让图片中的人物挥手，背景中的树叶飘动，阳光洒下来...（留空将使用默认设置）"
+                    ></textarea>
+                    <div class="prompt-tips">
+                        💡 提示：描述越详细，生成的视频效果越好。留空将使用默认动画效果。
+                    </div>
+                </div>
+            </div>
+
+            <!-- 视频生成区域 -->
+            <div class="main-section">
+                <h2 class="section-title">🎥 视频生成</h2>
+                <button class="btn" id="generateBtn" disabled>
+                    <span id="generateText">生成视频</span>
+                </button>
+                
+                <div class="progress-container hidden" id="progressContainer">
+                    <div class="progress-bar" id="progressBar"></div>
+                </div>
+                
+                <div id="statusContainer"></div>
+                
+                <!-- 视频播放区域 -->
+                <div id="videoSection" class="video-section hidden">
+                    <h3 style="color: #333; margin-bottom: 15px;">🎞️ 生成的视频</h3>
+                    <video class="video-player" id="videoPlayer" controls>
+                        您的浏览器不支持视频播放。
+                    </video>
+                    <button class="btn btn-download" id="downloadBtn">
+                        📥 下载视频
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let selectedImageFile = null;
+        let generatedVideoBlob = null;
+
+        // DOM元素
+        const fileInput = document.getElementById('fileInput');
+        const uploadArea = document.getElementById('uploadArea');
+        const imagePreview = document.getElementById('imagePreview');
+        const previewImg = document.getElementById('previewImg');
+        const imageInfo = document.getElementById('imageInfo');
+        const promptInput = document.getElementById('promptInput');
+        const generateBtn = document.getElementById('generateBtn');
+        const generateText = document.getElementById('generateText');
+        const progressContainer = document.getElementById('progressContainer');
+        const progressBar = document.getElementById('progressBar');
+        const statusContainer = document.getElementById('statusContainer');
+        const videoSection = document.getElementById('videoSection');
+        const videoPlayer = document.getElementById('videoPlayer');
+        const downloadBtn = document.getElementById('downloadBtn');
+
+        // 事件监听器
+        fileInput.addEventListener('change', handleFileSelect);
+        uploadArea.addEventListener('click', () => fileInput.click());
+        uploadArea.addEventListener('dragover', handleDragOver);
+        uploadArea.addEventListener('drop', handleDrop);
+        uploadArea.addEventListener('dragleave', handleDragLeave);
+        generateBtn.addEventListener('click', generateVideo);
+        downloadBtn.addEventListener('click', downloadVideo);
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                processImageFile(file);
+            }
+        }
+
+        function handleDragOver(event) {
+            event.preventDefault();
+            uploadArea.classList.add('dragover');
+        }
+
+        function handleDrop(event) {
+            event.preventDefault();
+            uploadArea.classList.remove('dragover');
+            
+            const files = event.dataTransfer.files;
+            if (files.length > 0) {
+                const file = files[0];
+                if (file.type.startsWith('image/')) {
+                    fileInput.files = files; // 更新file input
+                    processImageFile(file);
+                } else {
+                    showStatus('❌ 请选择图片文件！', 'error');
+                }
+            }
+        }
+
+        function handleDragLeave(event) {
+            // 只有当鼠标真正离开upload-area时才移除dragover样式
+            if (!uploadArea.contains(event.relatedTarget)) {
+                uploadArea.classList.remove('dragover');
+            }
+        }
+
+        function processImageFile(file) {
+            selectedImageFile = file;
+            
+            // 显示图片预览
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                previewImg.src = e.target.result;
+                imagePreview.classList.remove('hidden');
+                
+                // 显示图片信息
+                const fileSize = (file.size / 1024 / 1024).toFixed(2);
+                imageInfo.innerHTML = `
+                    <p><strong>文件名:</strong> ${file.name}</p>
+                    <p><strong>文件大小:</strong> ${fileSize} MB</p>
+                    <p><strong>文件类型:</strong> ${file.type}</p>
+                `;
+                
+                // 启用生成按钮
+                generateBtn.disabled = false;
+                showStatus('✅ 图片上传成功！可以直接点击"生成视频"或输入提示词后生成。', 'success');
+            };
+            reader.readAsDataURL(file);
+        }
+
+        async function generateVideo() {
+            if (!selectedImageFile) {
+                showStatus('❌ 请先上传图片！', 'error');
+                return;
+            }
+
+            // 如果没有输入提示词，使用默认提示词
+            let promptText = promptInput.value.trim();
+            if (!promptText) {
+                promptText = "";
+                showStatus('ℹ️ 未输入提示词，将使用默认提示词生成视频...', 'info');
+            }
+
+            // 禁用按钮，显示加载状态
+            generateBtn.disabled = true;
+            generateText.innerHTML = '<span class="loading"></span>正在生成视频...';
+            progressContainer.classList.remove('hidden');
+            updateProgress(0);
+
+            try {
+                // 模拟进度更新
+                const progressInterval = setInterval(() => {
+                    const currentProgress = parseInt(progressBar.style.width) || 0;
+                    if (currentProgress < 90) {
+                        updateProgress(currentProgress + Math.random() * 10);
+                    }
+                }, 1000);
+
+                showStatus('🔄 正在上传图片并生成视频，请耐心等待...', 'info');
+
+                // 准备FormData
+                const formData = new FormData();
+                formData.append('image', selectedImageFile);
+                formData.append('prompt', promptText);
+
+                // 调用后端API
+                const response = await fetch('/process', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                clearInterval(progressInterval);
+
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(errorData.error || `API调用失败: ${response.status}`);
+                }
+
+                const result = await response.json();
+                
+                if (result.success) {
+                    // 加载生成的视频
+                    await loadVideoFromUrl(result.video_url);
+                    updateProgress(100);
+                    showStatus(`🎉 视频生成成功！用时: ${result.processing_time}`, 'success');
+                } else {
+                    throw new Error(result.error || '视频生成失败');
+                }
+
+            } catch (error) {
+                console.error('生成视频时出错:', error);
+                showStatus(`❌ 生成视频失败: ${error.message}`, 'error');
+            } finally {
+                // 恢复按钮状态
+                generateBtn.disabled = false;
+                generateText.textContent = '生成视频';
+                setTimeout(() => {
+                    progressContainer.classList.add('hidden');
+                }, 2000);
+            }
+        }
+
+        async function loadVideoFromUrl(videoUrl) {
+            try {
+                // 直接设置视频源
+                videoPlayer.src = videoUrl;
+                videoSection.classList.remove('hidden');
+                
+                // 平滑滚动到视频区域
+                videoSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                
+                // 获取video blob用于下载
+                const response = await fetch(videoUrl);
+                generatedVideoBlob = await response.blob();
+            } catch (error) {
+                throw new Error(`加载视频失败: ${error.message}`);
+            }
+        }
+
+        function downloadVideo() {
+            if (generatedVideoBlob) {
+                const url = URL.createObjectURL(generatedVideoBlob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `generated-video-${Date.now()}.mp4`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                
+                showStatus('📥 视频下载开始！', 'success');
+            } else if (videoPlayer.src) {
+                // 如果没有blob，直接用视频URL下载
+                const a = document.createElement('a');
+                a.href = videoPlayer.src;
+                a.download = `generated-video-${Date.now()}.mp4`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                
+                showStatus('📥 视频下载开始！', 'success');
+            }
+        }
+
+        function updateProgress(percentage) {
+            progressBar.style.width = `${percentage}%`;
+        }
+
+        function showStatus(message, type) {
+            statusContainer.innerHTML = `<div class="status ${type}">${message}</div>`;
+            
+            // 自动隐藏成功和信息状态
+            if (type === 'success' || type === 'info') {
+                setTimeout(() => {
+                    statusContainer.innerHTML = '';
+                }, 5000);
+            }
+        }
+
+        // 页面加载完成后的初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            showStatus('👋 欢迎使用图生视频工具！请上传一张图片并输入提示词开始。', 'info');
+        });
+    </script>
+</body>
+</html>
