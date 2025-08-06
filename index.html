@@ -85,7 +85,7 @@ captureBtn.onclick = async function() {
     // 上传到后端，支持取消
     abortController = new AbortController();
     try {
-        const res = await fetch('http://localhost:7878/process', {
+        const res = await fetch('/process', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ image: dataUrl }),
